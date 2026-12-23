@@ -25,7 +25,7 @@
 
 ## 3. 发布产物
 
-- 文件名：`DSH节点小宝远程-1.1.1-release.apk`（通过 GitHub Releases 附件分发，不提交到 Git）
+- 文件名：`dsh-jdxb-remote-1.1.1-release.apk`（通过 GitHub Releases 附件分发，不提交到 Git）
 - 大小：**101,120 bytes**
 - SHA-256：`5077d80e8597cd93f91809bb3630e3c3bfd41d3f8fd87cd69fcff1a7a4c8a98a`
 - `apksigner verify --verbose --print-certs`：`Verifies`，1 个签名者，APK Signature Scheme **v2: true**，v1/v3/v3.1/v4 为 false（`minSdk 30` 使用 v2 签名）。

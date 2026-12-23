@@ -27,7 +27,7 @@
 
 ## 安装正式 APK
 
-1. 打开本仓库的 [Releases](https://github.com/daominwang/dsh-jdxb-remote-app/releases)，下载最新正式签名的 `DSH节点小宝远程-<版本>-release.apk` 并核对页面公布的 SHA-256。
+1. 打开本仓库的 [Releases](https://github.com/daominwang/dsh-jdxb-remote-app/releases)，下载最新正式签名的 `dsh-jdxb-remote-<版本>-release.apk` 并核对页面公布的 SHA-256。
 2. 在手机上允许当前浏览器/文件管理器“安装未知应用”，安装 APK。应用包名为 `dev.dsh.jdxbremote`，显示名称为「DSH节点小宝远程」。
 3. 同一发布证书签名的更新包可直接覆盖安装；若此前安装过 Android Debug 证书签名的测试包，需要先卸载旧包（会丢失其中的加密秘密），再安装正式包并重新输入访问密钥。
 4. 源码仓库不跟踪任何 APK/AAB；正式签名包只在 Releases 分发，旧版或含过期占位地址的构建不用于公开发布。
