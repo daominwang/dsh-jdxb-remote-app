@@ -1,23 +1,124 @@
-.gradle/
-/local.properties
-/app/build/
-/build/
-*.iml
-.idea/
+# ============================================================================
+# DSH节点小宝远程 Android 客户端本地忽略规则
+# 仅提交源码、单元测试、Gradle Wrapper 与公开文档；构建缓存、APK/AAB、
+# 签名材料、本机 SDK 配置、IDE 文件、工作流/自动化配置均不进入版本库。
+# ============================================================================
 
-# Release signing material must never be committed.
+# --- 1. Gradle / Android 构建缓存与产物 -----------------------------------
+.gradle/
+.kotlin/
+/build/
+**/build/
+/out/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+*.class
+*.dex
+*.ap_
+.navigation/
+*.tsbuildinfo
+
+# --- 2. 可分发二进制：只通过 GitHub Releases 发布，不跟踪 ------------------
+/dist/
+/release/
+*.apk
+*.aab
+*.aabs
+*.idsig
+*.apks
+
+# --- 3. 签名材料、密钥、本地 SDK 路径（绝不提交） --------------------------
 *.jks
 *.keystore
 *.p12
+*.pfx
+*.pepk
+*.pem
+*.key
+*.dpapi
+*.kdbx
+store-password*
 signing.properties
 keystore.properties
+secrets.properties
+*.secret
+*.token
+/local.properties
+# 旧版遗留的本机签名配置写法
+*.keystore.properties
 
-# Distributables are published only as GitHub Releases assets, never tracked.
-/dist/
-*.apk
-*.aab
-.agent-teams/
+# --- 4. 本地环境、日志、覆盖率与临时文件 -----------------------------------
 .env
 .env.*
-*.dpapi
-store-password*
+!.env.example
+.envrc
+.direnv/
+*.log
+logs/
+*.pid
+*.pid.lock
+coverage/
+jacoco.exec
+test-results/
+lint-results*
+reports/
+*.orig
+*.rej
+*.bak
+*.tmp
+*.temp
+*~
+
+# --- 5. 编辑器 / IDE / 终端 -------------------------------------------------
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+.history/
+*.iml
+*.ipr
+*.iws
+*.code-workspace
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+.sdkmanrc
+
+# --- 6. 操作系统与文件管理器 ------------------------------------------------
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100/
+.Trashes/
+Thumbs.db
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# --- 7. CI / 工作流 / 自动化与内部协作目录（不对外分发） -------------------
+.github/
+.gitlab/
+.gitea/
+.circleci/
+.drone.yml
+.travis.yml
+.woodpecker/
+.azure/
+azure-pipelines.yml
+.gitpod.yml
+Jenkinsfile
+.agent-teams/
+.claude/
+.codex/
+.cursor/
+.aider*
+.continue/
+.windsurf/
+.agents/
