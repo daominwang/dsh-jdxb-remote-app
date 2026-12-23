@@ -1,0 +1,86 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Release signing material is supplied only through environment variables so that
+// keystore passwords never live in the repository or in build logs. The helper
+// script scripts/build-release.ps1 decrypts the locally protected password and
+// exports these variables for the Gradle process.
+def releaseSigning = [
+    storeFile    : System.getenv('JDXB_RELEASE_STORE_FILE'),
+    storePassword: System.getenv('JDXB_RELEASE_STORE_PASSWORD'),
+    keyAlias     : System.getenv('JDXB_RELEASE_KEY_ALIAS'),
+    keyPassword  : System.getenv('JDXB_RELEASE_KEY_PASSWORD'),
+]
+def missingReleaseSigning = releaseSigning
+        .findAll { key, value -> value == null || value.trim().isEmpty() }
+        .keySet()
+        .sort()
+def releaseSigningReady = missingReleaseSigning.isEmpty()
+
+android {
+    namespace 'dev.dsh.jdxbremote'
+    compileSdk 36
+    buildToolsVersion '36.1.0'
+
+    defaultConfig {
+        applicationId 'dev.dsh.jdxbremote'
+        minSdk 30
+        targetSdk 34
+        versionCode 5
+        versionName '1.1.1'
+    }
+
+    signingConfigs {
+        if (releaseSigningReady) {
+            release {
+                storeFile file(releaseSigning.storeFile)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+            debuggable false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (releaseSigningReady) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+// Refuse to produce an unsigned release artifact silently.
+gradle.taskGraph.whenReady { graph ->
+    def producesReleaseArtifact = graph.allTasks.any { task ->
+        task.project.path == ':app' &&
+            task.name ==~ /(?i).*(assemble|bundle|package|install).*release.*/
+    }
+    if (producesReleaseArtifact && !releaseSigningReady) {
+        throw new GradleException(
+            'Release signing is not configured. Missing environment variable(s): ' +
+                missingReleaseSigning.join(', ') +
+                '. Run scripts/build-release.ps1 or set them before building a release artifact.'
+        )
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

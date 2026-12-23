@@ -1,0 +1,23 @@
+.gradle/
+/local.properties
+/app/build/
+/build/
+*.iml
+.idea/
+
+# Release signing material must never be committed.
+*.jks
+*.keystore
+*.p12
+signing.properties
+keystore.properties
+
+# Distributables are published only as GitHub Releases assets, never tracked.
+/dist/
+*.apk
+*.aab
+.agent-teams/
+.env
+.env.*
+*.dpapi
+store-password*
