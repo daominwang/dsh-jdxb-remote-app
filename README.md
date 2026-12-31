@@ -4,7 +4,7 @@
 
 「DSH节点小宝远程」是 [dsh-jdxb](https://github.com/daominwang/dsh-jdxb-remote) 插件的轻量原生 Android 客户端。它把运行在电脑上的 DeepSeek Harness（DSH）Web 界面包装在受控的 WebView 中，供手机通过节点小宝虚拟组网访问自己的电脑；App 不包含 DSH 服务端、不实现远程代理，也不修改 DSH、插件或桌面的文件。
 
-> **项目状态：公开预览版源码，版本 1.1.1（versionCode 5）。** 正式签名 APK 仅通过本仓库的 GitHub Releases 分发；请勿从第三方转存站点下载，也不要使用 debug 包作为日常版本。
+> **项目状态：公开预览版源码，版本 1.1.2（versionCode 6）。** 正式签名 APK 仅通过本仓库的 GitHub Releases 分发；请勿从第三方转存站点下载，也不要使用 debug 包作为日常版本。
 
 ## 功能
 
