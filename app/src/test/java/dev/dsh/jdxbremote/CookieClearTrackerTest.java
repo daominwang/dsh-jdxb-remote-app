@@ -52,6 +52,24 @@ public class CookieClearTrackerTest {
         assertFalse(tracker.needsRetry());
     }
 
+    @Test public void restoredPendingRetryBlocksAutoLoginPathUntilConfirmedClear() {
+        CookieClearTracker tracker = new CookieClearTracker();
+        tracker.restoreRetry(CookieClearTracker.Purpose.ORIGIN_CHANGE);
+        assertTrue(tracker.needsRetry());
+        assertEquals(CookieClearTracker.Purpose.ORIGIN_CHANGE, tracker.lastPurpose());
+        assertFalse(tracker.isInFlight());
+
+        int request = tracker.begin(CookieClearTracker.Purpose.ORIGIN_CHANGE);
+        assertTrue(request > 0);
+        assertEquals(CookieClearTracker.Result.FAILED, tracker.complete(request, false));
+        assertTrue(tracker.needsRetry());
+
+        int retry = tracker.begin(CookieClearTracker.Purpose.ORIGIN_CHANGE);
+        assertTrue(retry > 0);
+        assertEquals(CookieClearTracker.Result.SUCCESS, tracker.complete(retry, true));
+        assertFalse(tracker.needsRetry());
+    }
+
     @Test public void originChangeSharesTheSameConfirmedClearProtocol() {
         CookieClearTracker tracker = new CookieClearTracker();
         int request = tracker.begin(CookieClearTracker.Purpose.ORIGIN_CHANGE);

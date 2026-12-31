@@ -137,6 +137,7 @@ public class ResourceStringsTest {
                 assertFalse("no localized values-* overrides expected: " + name, name.startsWith("values-"));
             }
         }
-        assertEquals(2, dirs); // drawable + default values only
+        assertEquals(3, dirs); // drawable + default values + backup rules XML only
+        assertTrue(Files.isRegularFile(resDir().resolve("xml/data_extraction_rules.xml")));
     }
 }

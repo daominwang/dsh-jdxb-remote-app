@@ -82,6 +82,7 @@ final class JdxbClient {
             body = new byte[PREFIX.length + encoded.length];
             System.arraycopy(PREFIX, 0, body, 0, PREFIX.length);
             System.arraycopy(encoded, 0, body, PREFIX.length, encoded.length);
+            if (Thread.currentThread().isInterrupted()) return Result.of(Kind.UNEXPECTED, 0);
             URL url = new URL(origin.origin() + SESSION_PATH);
             connection = connectionFactory.open(url);
             if (connection == null) return Result.of(Kind.UNEXPECTED, 0);
@@ -96,6 +97,7 @@ final class JdxbClient {
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Cache-Control", "no-store");
             connection.setRequestProperty("User-Agent", "dsh-jdxb-remote-android/1.1");
+            if (Thread.currentThread().isInterrupted()) return Result.of(Kind.UNEXPECTED, 0);
             try (OutputStream out = connection.getOutputStream()) {
                 out.write(body);
             }

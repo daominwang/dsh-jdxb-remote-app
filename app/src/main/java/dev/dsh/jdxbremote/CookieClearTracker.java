@@ -41,6 +41,17 @@ final class CookieClearTracker {
         return cookieRemovedAndFlushed ? Result.SUCCESS : Result.FAILED;
     }
 
+    /**
+     * Restores an unconfirmed clear from persistent safety state after process recreation.
+     * The next completed clear (success or failure) replaces this retry state as usual.
+     */
+    void restoreRetry(Purpose purpose) {
+        if (purpose == null) throw new IllegalArgumentException("purpose");
+        if (inFlightId != 0) throw new IllegalStateException("clear already in flight");
+        lastPurpose = purpose;
+        retryRequired = true;
+    }
+
     boolean isInFlight() { return inFlightId != 0; }
 
     /** True until a clear of cookies is actually confirmed successful. */

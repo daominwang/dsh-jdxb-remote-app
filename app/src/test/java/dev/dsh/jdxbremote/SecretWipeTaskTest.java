@@ -55,6 +55,46 @@ public class SecretWipeTaskTest {
         }
     }
 
+    @Test public void cancelWhileRunningMustNotWipeBeforeWorkExits() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            byte[] plaintext = "running-secret-must-survive-cancel".getBytes(StandardCharsets.UTF_8);
+            byte[] expectedWiped = new byte[plaintext.length];
+            AtomicBoolean sawPlaintextDuringWork = new AtomicBoolean(false);
+            SecretWipeTask task = new SecretWipeTask(plaintext, () -> {
+                started.countDown();
+                while (true) {
+                    try {
+                        release.await();
+                        break;
+                    } catch (InterruptedException ignored) {
+                        // Simulate blocking I/O that does not stop on Thread.interrupt().
+                    }
+                }
+                sawPlaintextDuringWork.set(plaintext[0] != 0);
+                return JdxbClient.Result.of(JdxbClient.Kind.UNEXPECTED, 0);
+            });
+            executor.execute(task);
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            assertTrue(task.cancel(true));
+
+            assertArrayEquals("cancel must not wipe plaintext still in use",
+                    "running-secret-must-survive-cancel".getBytes(StandardCharsets.UTF_8), plaintext);
+
+            release.countDown();
+            CountDownLatch workerReachedNextTask = new CountDownLatch(1);
+            executor.execute(workerReachedNextTask::countDown);
+            assertTrue(workerReachedNextTask.await(2, TimeUnit.SECONDS));
+            assertTrue("worker must still see plaintext before exiting", sawPlaintextDuringWork.get());
+            assertArrayEquals("plaintext must be wiped when the worker exits", expectedWiped, plaintext);
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
     @Test public void normalRunAndSupplierFailureBothWipeAfterWork() throws Exception {
         byte[] plaintext = "another-dummy-value".getBytes(StandardCharsets.UTF_8);
         byte[] expectedWiped = new byte[plaintext.length];

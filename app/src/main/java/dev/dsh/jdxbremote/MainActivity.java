@@ -71,6 +71,7 @@ public final class MainActivity extends Activity {
     private long originClearOperation = 0L;
 
     private SecretVault vault;
+    private SessionSafetyStore safetyStore;
     private ExecutorService networkExecutor;
     private WebView webView;
     private View overlay;
@@ -108,7 +109,12 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(PRIMARY);
         getWindow().setNavigationBarColor(SURFACE);
         vault = new SecretVault(getApplicationContext());
-        networkExecutor = Executors.newSingleThreadExecutor();
+        safetyStore = new SessionSafetyStore(getApplicationContext());
+        loggedOut = safetyStore.isLoggedOut();
+        secretClearPending = safetyStore.isSecretClearPending();
+        CookieClearTracker.Purpose restoredCookiePurpose = safetyStore.pendingCookieClearPurpose();
+        if (restoredCookiePurpose != null) cookieTracker.restoreRetry(restoredCookiePurpose);
+        networkExecutor = Executors.newCachedThreadPool();
         // Legacy saved values (including the historical fixed default origin) normalize unchanged.
         // The coordinator starts from that canonical full origin; it only advances after a
         // confirmed reset, fresh system authorization and a successful configuration save.
@@ -124,7 +130,14 @@ public final class MainActivity extends Activity {
         serverInput.setText(currentBaseUrl);
         updateConnectionSummary();
         refreshSecretHint();
-        showOverlay(getString(vault.hasSecret() ? R.string.status_locked : R.string.setup_subtitle), false);
+        String cleanupWarning = startupCleanupMessage();
+        if (cleanupWarning != null) {
+            showOverlay(cleanupWarning, true);
+        } else if (vault.hasSecret()) {
+            showOverlay(getString(loggedOut ? R.string.status_logged_out : R.string.status_locked), false);
+        } else {
+            showOverlay(getString(R.string.setup_subtitle), false);
+        }
     }
 
     private void buildUi() {
@@ -443,12 +456,16 @@ public final class MainActivity extends Activity {
         if (destroyed) return;
         if (wasLockedInBackground) {
             wasLockedInBackground = false;
-            if (vault.hasSecret() && !loggedOut && !loggedIn && !authGuard.isPromptActive() && !cookieTracker.isInFlight() && !isOriginSwitchActive()) {
+            if (cleanupRetryPending()) {
+                showOverlay(startupCleanupMessage(), true);
+            } else if (vault.hasSecret() && !loggedOut && !loggedIn && !authGuard.isPromptActive()
+                    && !cookieTracker.isInFlight() && !isOriginSwitchActive()) {
                 requestAuthentication(getString(R.string.auth_subtitle_auto), false, null);
             }
         } else if (!initialAuthChecked) {
             initialAuthChecked = true;
-            if (vault.hasSecret() && !loggedOut && !cookieTracker.isInFlight() && !isOriginSwitchActive()) {
+            if (vault.hasSecret() && !loggedOut && !cleanupRetryPending()
+                    && !cookieTracker.isInFlight() && !isOriginSwitchActive()) {
                 requestAuthentication(getString(R.string.auth_subtitle_auto), false, null);
             }
         }
@@ -595,6 +612,7 @@ public final class MainActivity extends Activity {
         if (destroyed || originSwitch == null || originSwitch.state() != OriginSwitchCoordinator.State.CLEARING
                 || originSwitch.clearOperation() != operation) return;
         originClearOperation = operation;
+        safetyStore.setPendingCookieClear(CookieClearTracker.Purpose.ORIGIN_CHANGE);
         invalidateLoginInFlight();
         cancelActiveAuthentication();
         clearPendingAuthentication();
@@ -603,6 +621,7 @@ public final class MainActivity extends Activity {
         // Suppress automatic re-login to the old saved address while this switch is pending or
         // cancelled after clearing; only an explicit fresh verification may continue it.
         loggedOut = true;
+        safetyStore.setLoggedOut(true);
         wasLockedInBackground = false;
         safeAboutBlank();
         beginCookieClear(CookieClearTracker.Purpose.ORIGIN_CHANGE);
@@ -845,6 +864,8 @@ public final class MainActivity extends Activity {
             refreshSecretHint();
             loggedOut = false;
             secretClearPending = false;
+            safetyStore.setLoggedOut(false);
+            safetyStore.setSecretClearPending(false);
             serverInput.setText(base);
             currentBaseUrl = base;
             updateConnectionSummary();
@@ -872,6 +893,8 @@ public final class MainActivity extends Activity {
         }
         loggedOut = false;
         secretClearPending = false;
+        safetyStore.setLoggedOut(false);
+        safetyStore.setSecretClearPending(false);
         serverInput.setText(base);
         currentBaseUrl = base;
         updateConnectionSummary();
@@ -917,6 +940,7 @@ public final class MainActivity extends Activity {
             cookieManager.flush();
             loggedIn = true;
             loggedOut = false;
+            safetyStore.setLoggedOut(false);
             wasLockedInBackground = false;
             setStatus("", false);
             setOverlayVisible(false);
@@ -958,6 +982,10 @@ public final class MainActivity extends Activity {
         clearPendingAuthentication();
         loggedIn = false;
         safeAboutBlank();
+        if (cleanupRetryPending()) {
+            showOverlay(startupCleanupMessage(), true);
+            return;
+        }
         showOverlay(getString(R.string.status_session_expired), false);
         requestAuthentication(getString(R.string.auth_subtitle_auto), false, null);
     }
@@ -1005,12 +1033,14 @@ public final class MainActivity extends Activity {
     private void logoutAndClearCookie() {
         if (destroyed || loading || authGuard.isPromptActive() || cookieTracker.isInFlight()) return;
         if (originSwitch != null && !originSwitch.abandon()) return;
+        safetyStore.setPendingCookieClear(CookieClearTracker.Purpose.LOGOUT);
         invalidateLoginInFlight();
         clearPendingAuthentication();
         sessionGeneration++;
         loggedIn = false;
         loading = false;
         loggedOut = true;
+        safetyStore.setLoggedOut(true);
         wasLockedInBackground = false;
         safeAboutBlank();
         secretInput.setText("");
@@ -1022,17 +1052,20 @@ public final class MainActivity extends Activity {
     private void clearSecretAndSession() {
         if (destroyed || loading || authGuard.isPromptActive() || cookieTracker.isInFlight()) return;
         if (originSwitch != null && !originSwitch.abandon()) return;
+        safetyStore.setPendingCookieClear(CookieClearTracker.Purpose.CLEAR_SECRET);
         invalidateLoginInFlight();
         clearPendingAuthentication();
         sessionGeneration++;
         loggedIn = false;
         loading = false;
         loggedOut = false;
+        safetyStore.setLoggedOut(false);
         wasLockedInBackground = false;
         safeAboutBlank();
         boolean secretCleared = vault.clearSecret();
         pendingSecretClearOk = secretCleared;
         secretClearPending = !secretCleared;
+        safetyStore.setSecretClearPending(secretClearPending);
         secretInput.setText("");
         setBusy(false);
         refreshSecretHint();
@@ -1051,6 +1084,7 @@ public final class MainActivity extends Activity {
             if (purpose == CookieClearTracker.Purpose.ORIGIN_CHANGE) handleOriginCookieResult(false);
             return;
         }
+        safetyStore.setPendingCookieClear(purpose);
         clearPageStorageBestEffort();
         showOverlay(getString(purpose == CookieClearTracker.Purpose.ORIGIN_CHANGE
                 ? R.string.origin_change_clearing : R.string.status_clearing_session), false);
@@ -1090,6 +1124,9 @@ public final class MainActivity extends Activity {
         }
         CookieClearTracker.Result result = cookieTracker.complete(requestId, confirmed);
         if (result == CookieClearTracker.Result.STALE) return;
+        if (result == CookieClearTracker.Result.SUCCESS) {
+            safetyStore.setPendingCookieClear(null);
+        }
         uiHandler.removeCallbacksAndMessages(null);
         CookieClearTracker.Purpose purpose = cookieTracker.lastPurpose();
         if (purpose == CookieClearTracker.Purpose.ORIGIN_CHANGE) {
@@ -1140,6 +1177,10 @@ public final class MainActivity extends Activity {
         // form cleanup is requested best-effort and may report an unconfirmed warning suffix.
         showOverlay(withCleanupWarning(getString(R.string.origin_change_cleared_waiting, target)), false);
         if (!authGuard.isForeground() || isFinishing() || isDestroyed()) return;
+        if (cleanupRetryPending()) {
+            showOverlay(startupCleanupMessage(), true);
+            return;
+        }
         boolean replace = secretInput != null && secretInput.getText() != null && secretInput.getText().length() > 0;
         requestAuthentication(getString(R.string.origin_change_auth_subtitle), replace, target, true);
     }
@@ -1157,6 +1198,30 @@ public final class MainActivity extends Activity {
     /** Adds an explicit residual-data warning only when a best-effort cleanup call threw. */
     private String withCleanupWarning(String message) {
         return pageCleanup.hadFailure() ? message + getString(R.string.cleanup_best_effort_warning) : message;
+    }
+
+    /** True while a previous logout/clear/switch cleanup still lacks a confirmed success. */
+    private boolean cleanupRetryPending() {
+        return cookieTracker.needsRetry() || secretClearPending;
+    }
+
+    /** Persistent warning shown instead of auto-login while cleanup still needs confirmation. */
+    private String startupCleanupMessage() {
+        boolean cookiePending = cookieTracker.needsRetry();
+        CookieClearTracker.Purpose purpose = cookiePending ? cookieTracker.lastPurpose() : null;
+        if (purpose == CookieClearTracker.Purpose.LOGOUT) {
+            return getString(R.string.status_cookie_clear_failed_logout);
+        }
+        if (purpose == CookieClearTracker.Purpose.CLEAR_SECRET) {
+            return getString(secretClearPending
+                    ? R.string.status_secret_and_cookie_clear_failed
+                    : R.string.status_secret_cleared_cookie_failed);
+        }
+        if (purpose == CookieClearTracker.Purpose.ORIGIN_CHANGE) {
+            return getString(R.string.origin_change_clear_failed_generic);
+        }
+        if (secretClearPending) return getString(R.string.status_secret_clear_failed);
+        return null;
     }
 
     private void invalidateLoginInFlight() {
@@ -1226,6 +1291,8 @@ public final class MainActivity extends Activity {
         }
         boolean retryLogout = retryCookie && cookieTracker.lastPurpose() == CookieClearTracker.Purpose.LOGOUT;
         logoutButton.setEnabled(retryAvailable && (has || loggedIn || retryLogout));
+        logoutButton.setText(getString(retryCookie && !loggedIn && !clearing
+                ? R.string.action_retry_cookie_clear : R.string.action_logout));
         // Keep a clear/retry entry available after any unconfirmed cookie or vault teardown.
         clearButton.setEnabled(retryAvailable && (has || loggedIn || secretClearPending || retryCookie));
         if (!has && !loggedIn && (retryCookie || secretClearPending)) {
